@@ -582,6 +582,12 @@ br_pixelmap* LoadPixelmap(char* pName) {
         PathCat(the_path, the_path, pName);
         pm = DRPixelmapLoad(the_path);
     }
+#ifdef _XBOX
+    /* a misspelt name in the 1280x720 pack's files (xbox_hd.c) */
+    if (pm == NULL && xbx_hd_pixelmap_alias(pName) != NULL) {
+        return LoadPixelmap((char*)xbx_hd_pixelmap_alias(pName));
+    }
+#endif
     return pm;
 }
 
@@ -2161,6 +2167,9 @@ void LoadCar(char* pCar_name, tDriver pDriver, tCar_spec* pCar_spec, int pOwner,
                     &pCar_spec->dim_right[i][j],
                     &pCar_spec->dim_bottom[i][j]);
         }
+#ifdef _XBOX
+        xbx_hd_car_hud(pCar_spec);
+#endif
         PathCat(the_path, gApplication_path, gGraf_specs[gGraf_spec_index].data_dir_name);
         PathCat(the_path, the_path, "HEADUP.TXT");
         g = DRfopen(the_path, "rt");

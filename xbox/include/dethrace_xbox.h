@@ -53,6 +53,9 @@ void xbx_hd_update(void);
 void xbx_hd_race(int on);
 void xbx_hd_menus(int on);
 int xbx_hd_map_frame(void);
+struct tCar_spec_struct;
+void xbx_hd_car_hud(struct tCar_spec_struct* car);
+const char* xbx_hd_pixelmap_alias(const char* name);
 
 /* the pads (xbox/src/xbox_input.c): how far the analog inputs on a driving action (gKey_mapping index) are pushed,
  * 0..0x10000, or -1 for none; and how many of the game's interface screens (DoInterfaceScreen) are up, so the

@@ -1860,6 +1860,13 @@ void GlorifyMaterial(br_material** pArray, int pCount) {
                 pArray[i]->map_transform.m[0][0] = 0.25f;
                 pArray[i]->map_transform.m[1][1] = 0.25f;
             }
+#ifdef _XBOX
+            // Lit with ka 1 and kd 0 means the texture at full brightness, as the software
+            // renderer draws it (its texture lighting never uses the material colour). Our
+            // renderer modulates lit textures by the colour, and add-on data leaves it at
+            // 3DS grey (0x959595: Lost Heaven, Outback, Chicago, many cars) or black (Moscow).
+            pArray[i]->colour = BR_COLOUR_RGB(255, 255, 255);
+#endif
         } else {
             c = pArray[i]->index_base + pArray[i]->index_range / 2;
             pArray[i]->colour = ((br_colour*)gRender_palette->pixels)[c];

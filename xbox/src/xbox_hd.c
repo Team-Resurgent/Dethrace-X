@@ -291,6 +291,70 @@ int xbx_hd_map_frame(void) {
     return gXbx_hd && gMap_mode;
 }
 
+/*
+ * At the end of a car's HUD places (loading.c LoadCar). The pack's 12X72X8 car files move the outside view's
+ * instruments, damage picture and dimmed boxes from their 640x480 places to the bottom of 1280x720: 240 down, and
+ * those in the right half 640 across too. A file that was never moved (00BNT.TXT: its damage offset is still 0,0, all
+ * the others' about 640,240) gets the same done here; the cockpit's places stay, the cockpit being 640x480.
+ */
+#define HUD_DOWN (HD_H - LO_H)
+#define HUD_ACROSS (HD_W - LO_W)
+static int hud_across(int x) {
+    return x >= LO_W / 2 ? HUD_ACROSS : 0;
+}
+
+void xbx_hd_car_hud(tCar_spec* car) {
+    int dx, i;
+
+    if (!gXbx_hd || gGraf_spec_index != 1 || car->damage_x_offset >= LO_W / 2) {
+        return;
+    }
+    dx = hud_across(car->speedo_x[0]);
+    car->speedo_x[0] += dx;
+    car->speedo_y[0] += HUD_DOWN;
+    car->speedo_centre_x[0] += dx;
+    car->speedo_centre_y[0] += HUD_DOWN;
+    dx = hud_across(car->tacho_x[0]);
+    car->tacho_x[0] += dx;
+    car->tacho_y[0] += HUD_DOWN;
+    car->tacho_centre_x[0] += dx;
+    car->tacho_centre_y[0] += HUD_DOWN;
+    car->gear_x[0] += hud_across(car->gear_x[0]);
+    car->gear_y[0] += HUD_DOWN;
+    /* the damage units are placed from the offset, the picture behind them beside it */
+    dx = hud_across(car->damage_background_x);
+    car->damage_x_offset += dx;
+    car->damage_y_offset += HUD_DOWN;
+    car->damage_background_x += dx;
+    car->damage_background_y += HUD_DOWN;
+    for (i = 0; i < car->dim_count[0]; i++) {
+        dx = hud_across(car->dim_left[0][i]);
+        car->dim_left[0][i] += dx;
+        car->dim_right[0][i] += dx;
+        car->dim_top[0][i] += HUD_DOWN;
+        car->dim_bottom[0][i] += HUD_DOWN;
+    }
+}
+
+/*
+ * An image a pack file names that isn't there, by the name of the one it means (loading.c LoadPixelmap tries it when
+ * the name isn't found), or NULL. The pack's 12X72X8 DDR_23.TXT names its damage picture DDRTRANS2.PIX; the image
+ * is DDRTRNS2.PIX, as the 640x480 file has it.
+ */
+const char* xbx_hd_pixelmap_alias(const char* name) {
+    static const char* const aliases[][2] = {
+        { "DDRTRANS2.PIX", "DDRTRNS2.PIX" },
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(aliases) / sizeof(aliases[0]); i++) {
+        if (strcasecmp(name, aliases[i][0]) == 0) {
+            return aliases[i][1];
+        }
+    }
+    return NULL;
+}
+
 /* ---------------------------------------------------------------- the art beside the 640x480 picture */
 
 typedef struct {

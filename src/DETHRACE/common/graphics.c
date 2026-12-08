@@ -1727,6 +1727,21 @@ void ProcessShadow(tCar_spec* pCar, br_actor* pWorld, tTrack_spec* pTrack_spec, 
             camera_hither_fudge = 0.0f;
         }
         if (f_num) {
+#ifdef _XBOX
+            /*
+             * The hither move above puts the shadow a depth step in front of the ground it was cut from, on a z-buffer.
+             * The Xbox renderer keeps eye distance (w-buffered), which the hither doesn't change: the shadow and the
+             * ground came out at one depth, and the ground drawn after either covered the shadow or fought it in
+             * streaks (the see-through ice of Icing on the Quake, its reflection hidden). Each corner goes 1/200 of
+             * the way to the camera instead: the same place on screen, a little nearer.
+             */
+            for (i = 0; i < 3 * f_num; i++) {
+                br_vector3 to_eye;
+                BrVector3Sub(&to_eye, (br_vector3*)pCamera_to_world_transform->m[3], &verts[i].p);
+                BrVector3Scale(&to_eye, &to_eye, 0.005f);
+                BrVector3Accumulate(&verts[i].p, &to_eye);
+            }
+#endif
 #ifdef DETHRACE_3DFX_PATCH
             DisableLights();
 #endif

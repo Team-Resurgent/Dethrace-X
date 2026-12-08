@@ -405,6 +405,122 @@ static br_boolean draw_environment(IDirect3DDevice8* dev, br_renderer* renderer,
     return BR_TRUE;
 }
 
+/*
+ * The scene's clip planes (the game's car shadows: the faces under a car drawn again darkened, cut to the shadow's
+ * outline). The NV2A's D3D has no user clip planes, so the group's triangles are cut on the CPU, as glrend's shader
+ * keeps a pixel: dot(plane, the position times model-view times BRender's projection) >= 0. Each triangle is clipped
+ * by each plane in turn (Sutherland-Hodgman), what is left drawn inline as a fan. Only shadows use clip planes, a
+ * few dozen triangles a frame.
+ */
+#define CLIP_MAX_POLY (3 + MAX_STATE_CLIP_PLANES)
+#define CLIP_MAX_OUT 1536
+
+typedef struct {
+    float p[3], c[4], uv[2], col[4];
+} clip_vertex;
+
+static gl_vertex_f sClipOut[CLIP_MAX_OUT];
+
+static void clip_lerp(clip_vertex* out, const clip_vertex* a, const clip_vertex* b, float t) {
+    int k;
+    for (k = 0; k < 3; k++)
+        out->p[k] = a->p[k] + (b->p[k] - a->p[k]) * t;
+    for (k = 0; k < 4; k++) {
+        out->c[k] = a->c[k] + (b->c[k] - a->c[k]) * t;
+        out->col[k] = a->col[k] + (b->col[k] - a->col[k]) * t;
+    }
+    for (k = 0; k < 2; k++)
+        out->uv[k] = a->uv[k] + (b->uv[k] - a->uv[k]) * t;
+}
+
+static DWORD clip_colour(const float* col) {
+    return (byte_of(col[0]) << 24) | (byte_of(col[1]) << 16) | (byte_of(col[2]) << 8) | byte_of(col[3]);
+}
+
+static br_boolean draw_clipped(IDirect3DDevice8* dev, state_cache* cache, const gl_groupinfo* groupinfo) {
+    const struct v11group* gp = groupinfo->group;
+    const br_vector4* planes = cache->scene.clip_planes;
+    int nplanes = (int)cache->scene.num_clip_planes;
+    br_matrix4 m;
+    int f, n = 0;
+
+    if (gp == NULL || gp->position == NULL || gp->vertex_numbers == NULL)
+        return BR_FALSE;
+
+    /* BRender's row vectors: the position times model-view times projection */
+    BrMatrix4Mul(&m, &cache->model.mv, &cache->model.p_br);
+
+    for (f = 0; f < gp->nfaces; f++) {
+        clip_vertex buf[2][CLIP_MAX_POLY];
+        clip_vertex *in = buf[0], *out = buf[1], *t;
+        int count = 3, i, pl;
+
+        for (i = 0; i < 3; i++) {
+            int vn = gp->vertex_numbers[f].v[i];
+            const br_vector3* p = &gp->position[vn];
+            br_colour c = gp->vertex_colours != NULL ? gp->vertex_colours[vn] : 0xFFFFFFFF;
+            clip_vertex* v = &in[i];
+            int j;
+
+            v->p[0] = p->v[0];
+            v->p[1] = p->v[1];
+            v->p[2] = p->v[2];
+            for (j = 0; j < 4; j++)
+                v->c[j] = p->v[0] * m.m[0][j] + p->v[1] * m.m[1][j] + p->v[2] * m.m[2][j] + m.m[3][j];
+            v->uv[0] = gp->map != NULL ? gp->map[vn].v[0] : 0.0f;
+            v->uv[1] = gp->map != NULL ? gp->map[vn].v[1] : 0.0f;
+            v->col[0] = ((c >> 24) & 0xFF) / 255.0f;
+            v->col[1] = ((c >> 16) & 0xFF) / 255.0f;
+            v->col[2] = ((c >> 8) & 0xFF) / 255.0f;
+            v->col[3] = (c & 0xFF) / 255.0f;
+        }
+
+        for (pl = 0; pl < nplanes && count >= 3; pl++) {
+            const br_vector4* q = &planes[pl];
+            int kept = 0;
+            for (i = 0; i < count; i++) {
+                const clip_vertex* a = &in[i];
+                const clip_vertex* b = &in[(i + 1) % count];
+                float da = q->v[0] * a->c[0] + q->v[1] * a->c[1] + q->v[2] * a->c[2] + q->v[3] * a->c[3];
+                float db = q->v[0] * b->c[0] + q->v[1] * b->c[1] + q->v[2] * b->c[2] + q->v[3] * b->c[3];
+                if (da >= 0.0f)
+                    out[kept++] = *a;
+                if ((da >= 0.0f) != (db >= 0.0f))
+                    clip_lerp(&out[kept++], a, b, da / (da - db));
+            }
+            count = kept;
+            t = in;
+            in = out;
+            out = t;
+        }
+
+        for (i = 1; i + 1 < count; i++) {
+            const clip_vertex* tri[3] = { &in[0], &in[i], &in[i + 1] };
+            int k;
+            if (n + 3 > CLIP_MAX_OUT) {
+                IDirect3DDevice8_SetVertexShader(dev, GL_VERTEX_FVF);
+                IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLELIST, n / 3, sClipOut, sizeof(gl_vertex_f));
+                n = 0;
+            }
+            for (k = 0; k < 3; k++, n++) {
+                sClipOut[n].x = tri[k]->p[0];
+                sClipOut[n].y = tri[k]->p[1];
+                sClipOut[n].z = tri[k]->p[2];
+                sClipOut[n].colour = clip_colour(tri[k]->col);
+                sClipOut[n].u = tri[k]->uv[0];
+                sClipOut[n].v = tri[k]->uv[1];
+            }
+        }
+    }
+    if (n > 0) {
+        IDirect3DDevice8_SetVertexShader(dev, GL_VERTEX_FVF);
+        IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLELIST, n / 3, sClipOut, sizeof(gl_vertex_f));
+    }
+    /* an inline draw leaves stream 0 unset */
+    sCache.vb = NULL;
+    return BR_TRUE;
+}
+
 void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const gl_groupinfo* groupinfo) {
     state_cache* cache = &renderer->state.cache;
     br_device_pixelmap* screen = renderer->pixelmap->screen;
@@ -433,7 +549,10 @@ void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const 
     }
     apply_state(hVideo, renderer, st, screen);
 
-    if ((st->surface.mapping_source == BRT_ENVIRONMENT_LOCAL || st->surface.mapping_source == BRT_ENVIRONMENT_INFINITE)
+    if (cache->scene.num_clip_planes != 0 && draw_clipped(dev, cache, groupinfo)) {
+        /* drawn */
+    } else if ((st->surface.mapping_source == BRT_ENVIRONMENT_LOCAL
+                   || st->surface.mapping_source == BRT_ENVIRONMENT_INFINITE)
         && draw_environment(dev, renderer, st, groupinfo)) {
         /* drawn */
     } else if (self->uv_vb != NULL) {

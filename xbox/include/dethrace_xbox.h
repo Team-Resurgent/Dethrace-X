@@ -1,0 +1,64 @@
+/* dethrace_xbox.h -- included first in every Dethrace-X compile (after the RXDK's picolibc.h).
+ *
+ * The game reads its data with paths relative to the working directory ("DATA/RACES/CASTLE.TXT"); the RXDK's libc
+ * keeps that at D:\, the folder default.xbe was started from, and takes '/' as well as '\'. The disc can't be written
+ * though, so the game's file calls go through xbx_* (xbox/src/xbox_files.c): what it writes (options, saved games,
+ * key maps, DIAGNOST.TXT) goes to the title's T:\ drive, and a file there is read in place of the disc's copy. */
+#ifndef DETHRACE_XBOX_H
+#define DETHRACE_XBOX_H
+
+#ifndef __ASSEMBLER__
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+/* picolibc makes these macros; BRender's lexer has struct members of the same names (s->getchar(s)) */
+#undef getchar
+#undef putchar
+
+FILE* xbx_fopen(const char* path, const char* mode);
+int xbx_access(const char* path, int mode);
+int xbx_native_path(const char* path, char* out, size_t size);
+int xbx_stat(const char* path, struct stat* st);
+int xbx_remove(const char* path);
+int xbx_rename(const char* from, const char* to);
+
+#ifndef XBX_NO_REDIRECT
+#define fopen(p, m) xbx_fopen(p, m)
+#define access(p, m) xbx_access(p, m)
+#define stat(p, b) xbx_stat(p, b)
+#define remove(p) xbx_remove(p)
+#define rename(a, b) xbx_rename(a, b)
+#endif
+
+/* the debug log (xbox/src/xbox_main.c): DbgPrint for xbWatson / XBDM, and T:\dethrace.log */
+void xbx_log(const char* fmt, ...);
+unsigned long xbx_memory_free(void); /* physical memory free now, bytes */
+
+/* data kept packed in memory (xbox/src/xbox_lz.c) */
+unsigned long xbx_lz_bound(unsigned long n);
+unsigned long xbx_lz_work_bytes(void);
+unsigned long xbx_lz_pack(const void* src, unsigned long n, void* dst, void* work);
+unsigned long xbx_lz_unpack(const void* src, unsigned long n, void* dst, unsigned long cap);
+
+/* the SE / Meld pack's 1280x720 mode (xbox/src/xbox_hd.c): the game's hooks */
+extern int gXbx_hd;
+void xbx_hd_init(void);
+void xbx_hd_screen_made(void);
+void xbx_hd_adjust(void);
+void xbx_hd_update(void);
+void xbx_hd_race(int on);
+void xbx_hd_menus(int on);
+int xbx_hd_map_frame(void);
+
+/* the pads (xbox/src/xbox_input.c): how far the analog inputs on a driving action (gKey_mapping index) are pushed,
+ * 0..0x10000, or -1 for none; and how many of the game's interface screens (DoInterfaceScreen) are up, so the
+ * pads are the menu keys in them even in a race (the in-race Options screens run with racing set) */
+int xbx_analog(int keymap);
+extern int gXbx_interface_depth;
+
+#endif
+#endif

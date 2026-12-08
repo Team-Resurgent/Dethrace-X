@@ -1,0 +1,14 @@
+/build*
+.DS_Store
+.vscode
+reccmp-user.yml
+reccmp-build.yml
+reccmp-report*
+/.cache
+CMakeUserPresets.json
+
+# Dethrace-X (Xbox): build output, and the game files the player supplies
+/out/
+/game/
+*.nfo
+__pycache__/

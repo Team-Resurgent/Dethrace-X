@@ -46,7 +46,6 @@ static const tControl kControls[] = {
     { "Buy armour", 62, 0 },
     { "Buy power", 63, 0 },
     { "Buy offence", 64, 0 },
-    { "Pedestrians", 54, 0 },
     { "Sound on / off", 36, 0 },
     /* not the PC's Screen smaller / larger (- and =): a smaller 3D view for slow PCs, nothing to gain here */
     { "Info", 26, 0 },

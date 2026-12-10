@@ -48,8 +48,7 @@ static const tControl kControls[] = {
     { "Buy offence", 64, 0 },
     { "Pedestrians", 54, 0 },
     { "Sound on / off", 36, 0 },
-    { "Screen smaller", 60, 0 },
-    { "Screen larger", 61, 0 },
+    /* not the PC's Screen smaller / larger (- and =): a smaller 3D view for slow PCs, nothing to gain here */
     { "Info", 26, 0 },
 };
 #define COUNT ((int)(sizeof(kControls) / sizeof(kControls[0])))

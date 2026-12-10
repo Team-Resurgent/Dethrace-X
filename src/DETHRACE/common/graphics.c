@@ -2143,6 +2143,11 @@ void RenderAFrame(int pDepth_mask_on) {
             0,
             gCurrent_graf_data->total_cock_width,
             gCurrent_graf_data->total_cock_height);
+#ifdef _XBOX
+        // The 3D drawn after it (mirror, dim boxes, pratcam) goes over the cockpit, as on a 3dfx card:
+        // our 2D is laid over the 3D at the swap, so the cockpit is laid down now.
+        BrPixelmapFlush(gBack_screen);
+#endif
     }
 #endif
 

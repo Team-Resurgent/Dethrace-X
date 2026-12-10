@@ -42,8 +42,11 @@ static const tControl kControls[] = {
     { "Action replay", 57, IN(RTHUMB) },
     { "Pratcam", 35, IN(LEFT) },
     { "Mirror", 34, IN(RIGHT) },
-    /* left out: the PC's Buy armour / power / offence (network games only: single player just says "only available
-       in net games"), Screen smaller / larger, Pedestrians on / off, Sound on / off and Info keys */
+    /* network games only: buy with credits (single player says "only available in net games") */
+    { "Buy armour", 62, 0 },
+    { "Buy power", 63, 0 },
+    { "Buy offence", 64, 0 },
+    /* left out: the PC's Screen smaller / larger, Pedestrians on / off, Sound on / off and Info keys */
 };
 #define COUNT ((int)(sizeof(kControls) / sizeof(kControls[0])))
 

@@ -1,5 +1,5 @@
 /* xbox_os.c -- the harness's OS layer (harness/os.h) on the Xbox: files and folders through the RXDK's libc (its
- * working directory is D:\, where default.xbe is), no console, no network yet. */
+ * working directory is D:\, where default.xbe is), no console (sockets: xbox_socket.c). */
 #include "harness/os.h"
 #include "harness/config.h"
 
@@ -107,29 +107,4 @@ int OS_GetPrefPath(char* dest, char* name) {
     return -1;
 }
 
-int OS_GetAdapterAddress(char* name, void* pSockaddr_in) {
-    (void)name;
-    (void)pSockaddr_in;
-    return 0;
-}
-
-int OS_InitSockets(void) {
-    return -1;
-}
-
-void OS_CleanupSockets(void) {
-}
-
-int OS_GetLastSocketError(void) {
-    return 0;
-}
-
-int OS_SetSocketNonBlocking(int socket) {
-    (void)socket;
-    return -1;
-}
-
-int OS_CloseSocket(int socket) {
-    (void)socket;
-    return 0;
-}
+/* the socket calls are in xbox_socket.c */

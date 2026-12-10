@@ -74,6 +74,13 @@ Pressing BACK opens the Dethrace-X menu at any time:
   middle) and Race order (the Special Edition's, or the original game's and Splat Pack's races first)
 - **Restart game** or **Exit to dashboard**
 
+## Network play
+
+**New Network Game** plays over the local network, like System Link: one Xbox hosts and the others see its game in
+the join list, with no address to type. Each console uses its own network settings (a router giving out addresses).
+All players need the same game files. It uses UDP port 12286, as dethrace on the PC does. The Buy armour / power /
+offence actions (unbound at first, see Controls) only work in network games.
+
 ## Building
 
 Needs Windows, [Python 3](https://www.python.org/) and the RXDK installed in `C:\ProgramData\RXDK` (or set

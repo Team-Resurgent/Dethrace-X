@@ -49,8 +49,9 @@ STACK = 1048576
 
 
 def libs():
-    return ["libd3d8.lib", "libxgraphics.lib", "libdsound.lib", "libxapi.lib", "libc.lib", "libcpp.lib",
-            "libkernel.lib"]
+    # libcompat: the MSVC runtime helpers (__alldiv ...) libxnet calls; not whole-archive (its maths would clash)
+    return ["libd3d8.lib", "libxgraphics.lib", "libdsound.lib", "libxnet.lib", "libcompat.lib", "libxapi.lib",
+            "libc.lib", "libcpp.lib", "libkernel.lib"]
 
 
 def clang_resource_inc():
@@ -169,6 +170,10 @@ def groups():
     game = [os.path.join(SRC, "DETHRACE", s) for s in cmake_sources(os.path.join(SRC, "DETHRACE", "CMakeLists.txt"))
             if not s.startswith(("pc-win95", "pc-dos")) and s not in ("main.c", "pc-all/allnet.c")]
     g.append({"name": "game", "sources": game, "inc": GAME_INC + HARNESS_INC + BR_PUBLIC + BR_DDI,
+              "defines": ["-DINSIDE_DETHRACE"]})
+    # network play: upstream's UDP layer as it is, its BSD socket headers from xbox/include/netcompat (on libxnet)
+    g.append({"name": "net", "sources": [os.path.join(SRC, "DETHRACE", "pc-all", "allnet.c")],
+              "inc": [os.path.join(XBOX, "include", "netcompat")] + GAME_INC + HARNESS_INC + BR_PUBLIC + BR_DDI,
               "defines": ["-DINSIDE_DETHRACE"]})
     xb = sorted(glob.glob(os.path.join(XBOX, "src", "*.c")))
     g.append({"name": "xbox", "sources": xb,

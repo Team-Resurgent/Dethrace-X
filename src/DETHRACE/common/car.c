@@ -4387,6 +4387,12 @@ void SetAmbientPratCam(tCar_spec* pCar) {
 // IDA: void __usercall MungeCarGraphics(tU32 pFrame_period@<EAX>)
 // FUNCTION: CARM95 0x00485dee
 void MungeCarGraphics(tU32 pFrame_period) {
+#ifdef _XBOX
+    static int last_shading = -1;
+    int shading = xbx_window_shading();
+    int shading_changed = shading != last_shading;
+    last_shading = shading;
+#endif
     int i;
     int j;
     int update_mat;
@@ -4647,11 +4653,39 @@ void MungeCarGraphics(tU32 pFrame_period) {
                 }
             }
             update_mat = 0;
+#ifdef _XBOX
+            if (the_material != NULL && (the_car->screen_material_source != the_material || shading_changed)) {
+#else
             if (the_material != NULL && the_car->screen_material_source != the_material) {
+#endif
                 the_car->screen_material->flags = the_material->flags;
                 the_car->screen_material->ka = the_material->ka;
                 the_car->screen_material->kd = the_material->kd;
                 the_car->screen_material->ks = the_material->ks;
+#ifdef _XBOX
+                // The window's colour, which the original left as the car's own (white here, as GlorifyMaterial makes
+                // a textured material's): this material's. The screens have no pixelmap (they are loaded before the
+                // track's), so it is GlorifyMaterial's middle of their palette range, not flat white.
+                the_car->screen_material->colour = the_material->colour;
+                // Options > Window shading: lit by the track's sun with the factors in its file, as the software
+                // renderer lit them (the 3dfx version drew them flat). Untextured, it ran up the palette range from
+                // its first colour unlit to its last fully lit: the last colour, with the ambient factor raised so no
+                // light gives the first.
+                if (shading && XbxMaterialFileLighting(the_material, &the_car->screen_material->ka, &the_car->screen_material->kd)
+                    && the_material->colour_map == NULL) {
+                    const br_colour* pal = (const br_colour*)gRender_palette->pixels;
+                    int top = the_material->index_base + the_material->index_range;
+                    br_colour lo = pal[the_material->index_base];
+                    br_colour hi = pal[top > 255 ? 255 : top];
+                    int sum_lo = BR_RED(lo) + BR_GRN(lo) + BR_BLU(lo);
+                    int sum_hi = BR_RED(hi) + BR_GRN(hi) + BR_BLU(hi);
+                    br_scalar r = sum_hi > 0 ? (br_scalar)sum_lo / (br_scalar)sum_hi : 0.0f;
+
+                    the_car->screen_material->colour = hi;
+                    the_car->screen_material->ka = r + (1.0f - r) * the_car->screen_material->ka;
+                    the_car->screen_material->kd = (1.0f - r) * the_car->screen_material->kd;
+                }
+#endif
                 the_car->screen_material->power = the_material->power;
                 the_car->screen_material->index_base = the_material->index_base;
                 the_car->screen_material->index_range = the_material->index_range;

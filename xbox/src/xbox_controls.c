@@ -70,6 +70,8 @@ static const tOption kOptions[XBX_OPT_COUNT] = {
     { "Analog steering", 2, { "Off", "On" }, 1 },
     /* widescreen: the pack's art beside the 4:3 cockpit, map and menus, or black */
     { "Side art", 2, { "Off", "On" }, 1 },
+    /* not in the original: car windows lit by the track's sun */
+    { "Window shading", 2, { "Off", "On" }, 0 },
 };
 static int sOptions[XBX_OPT_COUNT];
 
@@ -134,6 +136,10 @@ const char* xbx_option_value_name(int option, int value) {
         return "";
     }
     return kOptions[option].value_names[value];
+}
+
+int xbx_window_shading(void) {
+    return sOptions[XBX_OPT_WINDOW_SHADING];
 }
 
 void xbx_option_set(int option, int value) {

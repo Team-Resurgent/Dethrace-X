@@ -61,6 +61,9 @@ const char* xbx_hd_pixelmap_alias(const char* name);
  * 0..0x10000, or -1 for none; and how many of the game's interface screens (DoInterfaceScreen) are up, so the
  * pads are the menu keys in them even in a race (the in-race Options screens run with racing set) */
 int xbx_analog(int keymap);
+
+/* Options > Window shading (xbox/src/xbox_controls.c): car windows lit by the track's sun */
+int xbx_window_shading(void);
 extern int gXbx_interface_depth;
 
 #endif

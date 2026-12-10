@@ -1822,6 +1822,21 @@ int DRStricmp(char* p1, char* p2) {
     return val;
 }
 
+#ifdef _XBOX
+// The ambient and diffuse factors a lit material had in its file, before GlorifyMaterial made it 1 and 0 (for
+// Options > Window shading). Kept in its user data, for the lit ones not environment mapped.
+int XbxMaterialFileLighting(const br_material* pMaterial, br_scalar* pKa, br_scalar* pKd) {
+    const br_scalar* k = (const br_scalar*)pMaterial->user;
+
+    if (k == NULL) {
+        return 0;
+    }
+    *pKa = k[0];
+    *pKd = k[1];
+    return 1;
+}
+#endif
+
 // IDA: void __usercall GlorifyMaterial(br_material **pArray@<EAX>, int pCount@<EDX>)
 void GlorifyMaterial(br_material** pArray, int pCount) {
     int i;
@@ -1871,6 +1886,17 @@ void GlorifyMaterial(br_material** pArray, int pCount) {
             c = pArray[i]->index_base + pArray[i]->index_range / 2;
             pArray[i]->colour = ((br_colour*)gRender_palette->pixels)[c];
         }
+#ifdef _XBOX
+        if ((pArray[i]->flags & BR_MATF_LIGHT) && !(pArray[i]->flags & (BR_MATF_ENVIRONMENT_I | BR_MATF_ENVIRONMENT_L))
+            && pArray[i]->kd > 0.0f && pArray[i]->user == NULL) {
+            br_scalar* k = BrResAllocate(pArray[i], 2 * sizeof(br_scalar), BR_MEMORY_MATERIAL);
+            if (k != NULL) {
+                k[0] = pArray[i]->ka;
+                k[1] = pArray[i]->kd;
+                pArray[i]->user = k;
+            }
+        }
+#endif
         pArray[i]->ka = 1.0f;
         pArray[i]->kd = 0.0f;
         pArray[i]->ks = 0.0f;

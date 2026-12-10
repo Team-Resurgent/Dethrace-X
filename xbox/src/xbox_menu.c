@@ -515,6 +515,11 @@ static void draw_options(void) {
             "Side art: the pack's art beside the 4:3 cockpit, map and", C_LABEL, OVL_ALIGN_CENTRE);
         text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP + 30.0f,
             "menus in widescreen, or black. Applies at once.", C_LABEL, OVL_ALIGN_CENTRE);
+    } else if (sCursor == XBX_OPT_WINDOW_SHADING) {
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP,
+            "Window shading: car windows lit by the sun, darker away", C_LABEL, OVL_ALIGN_CENTRE);
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP + 30.0f,
+            "from it. Not in the original game. Applies at once.", C_LABEL, OVL_ALIGN_CENTRE);
     } else {
         text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP,
             "Widescreen: the SE pack's 1280x720 layout, on a 720p TV.", C_LABEL, OVL_ALIGN_CENTRE);

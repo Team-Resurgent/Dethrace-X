@@ -176,6 +176,10 @@ int DRStricmp(char* p1, char* p2);
 
 void GlorifyMaterial(br_material** pArray, int pCount);
 
+#ifdef _XBOX
+int XbxMaterialFileLighting(const br_material* pMaterial, br_scalar* pKa, br_scalar* pKd);
+#endif
+
 void WhitenVertexRGB(br_model** pArray, int pN);
 
 void NobbleNonzeroBlacks(br_pixelmap* pPalette);

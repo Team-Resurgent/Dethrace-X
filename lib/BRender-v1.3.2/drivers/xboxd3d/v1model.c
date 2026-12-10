@@ -2,7 +2,8 @@
  * Drawing a model group: BRender's state as the NV2A's fixed function (what glrend's shaders do).
  *
  *  colour:  textured: the texture, times the prelit vertex colour (lit, prelit) or the surface colour (lit);
- *           untextured: the surface colour, times the vertex colour when lit and prelit
+ *           untextured: the surface colour, times the vertex colour when lit and prelit;
+ *           lit with a diffuse factor and a light on: the lights per vertex, as softrend (draw_shaded)
  *  alpha:   the primitive's alpha when blending; colour-keyed textures lose their black texels (alpha 0 in the
  *           palette, alpha test)
  *  fog:     glrend's exp2 of depth over yon, as table fog on eye depth
@@ -155,7 +156,33 @@ static void set_map_transform(IDirect3DDevice8* dev, const br_matrix23* m) {
     }
 }
 
-static void apply_state(HVIDEO hVideo, br_renderer* renderer, const state_stack* state, br_device_pixelmap* screen) {
+/*
+ * Lit, not prelit, with a diffuse factor and a light on: shaded per vertex (draw_shaded), its colour in the vertices.
+ * Otherwise a lit surface is its colour times the ambient factor, as glrend (whose per-vertex lighting is compiled out).
+ */
+#define SHADE_MAX_VERTICES 1024
+
+static br_boolean shaded(const br_renderer* renderer, const state_stack* st, const gl_groupinfo* groupinfo) {
+    const struct v11group* gp = groupinfo->group;
+    int i;
+
+    if (!st->surface.lighting || st->surface.prelighting || st->surface.kd <= 0.0f
+        || st->surface.mapping_source == BRT_ENVIRONMENT_LOCAL || st->surface.mapping_source == BRT_ENVIRONMENT_INFINITE
+        || renderer->state.cache.scene.num_clip_planes != 0)
+        return BR_FALSE;
+    if (gp == NULL || gp->position == NULL || gp->normal == NULL || gp->vertex_numbers == NULL
+        || gp->nvertices > SHADE_MAX_VERTICES)
+        return BR_FALSE;
+    for (i = 0; i < renderer->state.lights_used; i++) {
+        br_token t = renderer->state.current->light[i].type;
+        if (t == BRT_DIRECT || t == BRT_POINT || t == BRT_SPOT)
+            return BR_TRUE;
+    }
+    return BR_FALSE;
+}
+
+static void apply_state(HVIDEO hVideo, br_renderer* renderer, const state_stack* state, br_device_pixelmap* screen,
+    br_boolean shade) {
     IDirect3DDevice8* dev = hVideo->dev;
     state_cache* cache = &renderer->state.cache;
     br_boolean textured = BR_FALSE, keyed = BR_FALSE, mipped = BR_FALSE, blending, lighting, prelit;
@@ -175,7 +202,7 @@ static void apply_state(HVIDEO hVideo, br_renderer* renderer, const state_stack*
     lighting = state->surface.lighting != 0;
     prelit = state->surface.prelighting != 0;
     /* lit and not prelit: scaled by the ambient factor, as glrend's fragment stage (car shadows, track lights) */
-    if (lighting && !prelit) {
+    if (lighting && !prelit && !shade) {
         float ka = state->surface.ka;
         r *= ka;
         g *= ka;
@@ -208,7 +235,12 @@ static void apply_state(HVIDEO hVideo, br_renderer* renderer, const state_stack*
     }
     set_map_transform(dev, &state->surface.map_transform);
 
-    if (textured) {
+    if (shade) {
+        /* the vertices have the lit surface colour */
+        colour_arg1 = textured ? D3DTA_TEXTURE : D3DTA_DIFFUSE;
+        colour_op = textured ? D3DTOP_MODULATE : D3DTOP_SELECTARG1;
+        colour_arg2 = D3DTA_DIFFUSE;
+    } else if (textured) {
         colour_arg1 = D3DTA_TEXTURE;
         if (!lighting) {
             colour_op = D3DTOP_SELECTARG1;
@@ -528,6 +560,125 @@ static br_boolean draw_clipped(IDirect3DDevice8* dev, state_cache* cache, const 
     return BR_TRUE;
 }
 
+/*
+ * BRender's lighting as softrend does it, per vertex in model space: the ambient factor (times the ambient lights, if
+ * there are any), plus for each direct, point and spot light the diffuse factor times its intensity (1 / constant
+ * attenuation) times the normal on the direction to it, in its colour; times the surface colour, at most 1. The
+ * lights' directions and positions come in view space. No specular (Phong) part.
+ */
+typedef struct {
+    br_token type;
+    float d[3];      /* direct, spot: the light's direction, the way it is from what it lights */
+    float p[3];      /* point, spot */
+    float rgb[3];    /* colour times intensity */
+    float cos_outer, cos_inner;
+} shade_light;
+
+static gl_vertex_f sShadeVertices[SHADE_MAX_VERTICES];
+
+static void draw_shaded(IDirect3DDevice8* dev, br_renderer* renderer, const state_stack* st,
+    const gl_groupinfo* groupinfo) {
+    const struct v11group* gp = groupinfo->group;
+    state_cache* cache = &renderer->state.cache;
+    const br_matrix4* mv = &cache->model.mv;
+    const br_matrix4* vm = &cache->model.view_to_model;
+    shade_light lights[MAX_STATE_LIGHTS];
+    float amb[3] = { 0.0f, 0.0f, 0.0f }, sr = 1.0f, sg = 1.0f, sb = 1.0f;
+    float ka = st->surface.ka, kd = st->surface.kd;
+    br_boolean ambient_light = BR_FALSE;
+    int nl = 0, i, k;
+
+    StateGLUpdateModel(cache, &renderer->state.current->matrix);
+    if (st->surface.colour_source == BRT_SURFACE) {
+        sr = BR_RED(st->surface.colour) / 255.0f;
+        sg = BR_GRN(st->surface.colour) / 255.0f;
+        sb = BR_BLU(st->surface.colour) / 255.0f;
+    }
+
+    for (i = 0; i < renderer->state.lights_used; i++) {
+        const state_light* l = &renderer->state.current->light[i];
+        shade_light* s = &lights[nl];
+        float in = l->attenuation_c != 0.0f ? 1.0f / l->attenuation_c : 1.0f, len;
+        float rgb[3] = { BR_RED(l->colour) / 255.0f * in, BR_GRN(l->colour) / 255.0f * in,
+            BR_BLU(l->colour) / 255.0f * in };
+
+        if (l->type == BRT_AMBIENT) {
+            for (k = 0; k < 3; k++)
+                amb[k] += ka * rgb[k];
+            ambient_light = BR_TRUE;
+            continue;
+        }
+        if (l->type != BRT_DIRECT && l->type != BRT_POINT && l->type != BRT_SPOT)
+            continue;
+        s->type = l->type;
+        for (k = 0; k < 3; k++)
+            s->rgb[k] = rgb[k];
+        /* a direction into the model: times the transpose of model-to-view (softrend's BrMatrix34TApplyV) */
+        for (k = 0; k < 3; k++)
+            s->d[k] = mv->m[k][0] * l->direction.v[0] + mv->m[k][1] * l->direction.v[1] + mv->m[k][2] * l->direction.v[2];
+        len = sqrtf(s->d[0] * s->d[0] + s->d[1] * s->d[1] + s->d[2] * s->d[2]);
+        len = len > 0.0f ? 1.0f / len : 0.0f;
+        for (k = 0; k < 3; k++)
+            s->d[k] *= len;
+        for (k = 0; k < 3; k++)
+            s->p[k] = l->position.v[0] * vm->m[0][k] + l->position.v[1] * vm->m[1][k] + l->position.v[2] * vm->m[2][k]
+                + vm->m[3][k];
+        s->cos_outer = l->spot_outer;
+        s->cos_inner = l->spot_inner;
+        nl++;
+    }
+    if (!ambient_light)
+        amb[0] = amb[1] = amb[2] = ka;
+
+    for (i = 0; i < gp->nvertices; i++) {
+        const br_vector3* p = &gp->position[i];
+        const br_vector3* n = &gp->normal[i];
+        gl_vertex_f* out = &sShadeVertices[i];
+        float c[3] = { amb[0], amb[1], amb[2] };
+        int j;
+
+        for (j = 0; j < nl; j++) {
+            const shade_light* s = &lights[j];
+            float dot, f = kd;
+            if (s->type == BRT_DIRECT) {
+                dot = n->v[0] * s->d[0] + n->v[1] * s->d[1] + n->v[2] * s->d[2];
+            } else {
+                float e[3] = { s->p[0] - p->v[0], s->p[1] - p->v[1], s->p[2] - p->v[2] };
+                float len = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+                len = len > 0.0f ? 1.0f / len : 0.0f;
+                e[0] *= len;
+                e[1] *= len;
+                e[2] *= len;
+                dot = n->v[0] * e[0] + n->v[1] * e[1] + n->v[2] * e[2];
+                if (s->type == BRT_SPOT) {
+                    /* the point's angle off the axis: none outside the outer cone, full inside the inner */
+                    float a = e[0] * s->d[0] + e[1] * s->d[1] + e[2] * s->d[2];
+                    if (a < s->cos_outer)
+                        continue;
+                    if (a < s->cos_inner && s->cos_inner > s->cos_outer)
+                        f *= (a - s->cos_outer) / (s->cos_inner - s->cos_outer);
+                }
+            }
+            if (dot <= 0.0f)
+                continue;
+            for (k = 0; k < 3; k++)
+                c[k] += dot * f * s->rgb[k];
+        }
+        out->x = p->v[0];
+        out->y = p->v[1];
+        out->z = p->v[2];
+        out->colour = 0xFF000000u | (byte_of(c[0] * sr) << 16) | (byte_of(c[1] * sg) << 8) | byte_of(c[2] * sb);
+        out->u = gp->map != NULL ? gp->map[i].v[0] : 0.0f;
+        out->v = gp->map != NULL ? gp->map[i].v[1] : 0.0f;
+    }
+
+    IDirect3DDevice8_SetVertexShader(dev, GL_VERTEX_FVF);
+    IDirect3DDevice8_DrawIndexedVerticesUP(dev, D3DPT_TRIANGLELIST, (UINT)gp->nfaces * 3, gp->vertex_numbers,
+        sShadeVertices, sizeof(gl_vertex_f));
+    /* an inline draw leaves stream 0 unset */
+    sCache.vb = NULL;
+}
+
 void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const gl_groupinfo* groupinfo) {
     state_cache* cache = &renderer->state.cache;
     br_device_pixelmap* screen = renderer->pixelmap->screen;
@@ -535,6 +686,7 @@ void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const 
     IDirect3DDevice8* dev = hVideo->dev;
     br_renderer_state_stored* stored = groupinfo->stored;
     const state_stack* st;
+    br_boolean shade;
 
     if (self->vb == NULL || groupinfo->count == 0)
         return;
@@ -554,9 +706,12 @@ void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const 
         renderer->state.current->cull = groupinfo->default_state->state.cull;
         st = renderer->state.current;
     }
-    apply_state(hVideo, renderer, st, screen);
+    shade = shaded(renderer, st, groupinfo);
+    apply_state(hVideo, renderer, st, screen, shade);
 
-    if (cache->scene.num_clip_planes != 0 && draw_clipped(dev, cache, groupinfo)) {
+    if (shade) {
+        draw_shaded(dev, renderer, st, groupinfo);
+    } else if (cache->scene.num_clip_planes != 0 && draw_clipped(dev, cache, groupinfo)) {
         /* drawn */
     } else if ((st->surface.mapping_source == BRT_ENVIRONMENT_LOCAL
                    || st->surface.mapping_source == BRT_ENVIRONMENT_INFINITE)

@@ -68,6 +68,8 @@ static const tOption kOptions[XBX_OPT_COUNT] = {
     { "Widescreen", 2, { "Off", "On" }, 1 },
     /* a stick on the steering steers as far as it is pushed, a trigger on Accelerate as far as it is pulled */
     { "Analog steering", 2, { "Off", "On" }, 1 },
+    /* widescreen: the pack's art beside the 4:3 cockpit, map and menus, or black */
+    { "Side art", 2, { "Off", "On" }, 1 },
 };
 static int sOptions[XBX_OPT_COUNT];
 

@@ -510,6 +510,11 @@ static void draw_options(void) {
             "Analog steering: sticks and triggers bound to steer or", C_LABEL, OVL_ALIGN_CENTRE);
         text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP + 30.0f,
             "accelerate act by how far they are pushed. Applies at once.", C_LABEL, OVL_ALIGN_CENTRE);
+    } else if (sCursor == XBX_OPT_SIDE_ART) {
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP,
+            "Side art: the pack's art beside the 4:3 cockpit, map and", C_LABEL, OVL_ALIGN_CENTRE);
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP + 30.0f,
+            "menus in widescreen, or black. Applies at once.", C_LABEL, OVL_ALIGN_CENTRE);
     } else {
         text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP,
             "Widescreen: the SE pack's 1280x720 layout, on a 720p TV.", C_LABEL, OVL_ALIGN_CENTRE);

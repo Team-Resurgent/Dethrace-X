@@ -48,7 +48,7 @@ void xbx_controls_load(void);
 void xbx_controls_save(void);
 const char* xbx_input_name(int input);
 /* and the Options page's settings (saved with them) */
-enum { XBX_OPT_WIDESCREEN, XBX_OPT_ANALOG, XBX_OPT_COUNT };
+enum { XBX_OPT_WIDESCREEN, XBX_OPT_ANALOG, XBX_OPT_SIDE_ART, XBX_OPT_COUNT };
 int xbx_option_count(void);
 const char* xbx_option_name(int option);
 int xbx_option(int option);

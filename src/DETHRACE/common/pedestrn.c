@@ -169,6 +169,18 @@ int gRespawn_variance;
 // GLOBAL: CARM95 0x00550a94
 br_scalar gPed_scale_factor;
 
+#ifdef _XBOX
+// The size a ped frame was made at. 3dfx mode stretches every frame to powers of 2 (PurifiedPixelmap), which keeps
+// the original size in the pixelmap's user data; sized from the stretched one, frames jumped up to twice as big
+// from one to the next (the flag man, corpses as big as a car).
+static void PedPixelmapSize(const br_pixelmap* pPixelmap, int* pWidth, int* pHeight) {
+    const tPixelmap_user_data* user = (const tPixelmap_user_data*)pPixelmap->user;
+
+    *pWidth = user != NULL ? user->orig_width : pPixelmap->width;
+    *pHeight = user != NULL ? user->orig_height : pPixelmap->height;
+}
+#endif
+
 // GLOBAL: CARM95 0x00550a8c
 int gTotal_peds;
 
@@ -468,8 +480,17 @@ void MungeModelSize(br_actor* pActor, br_scalar pScaling_factor) {
     br_scalar half_height;
 
     the_pix = pActor->material->colour_map;
+#ifdef _XBOX
+    {
+        int w, h;
+        PedPixelmapSize(the_pix, &w, &h);
+        half_width = DR_FF((w / 2) * pScaling_factor) * gPed_scale_factor;
+        half_height = DR_FF((h / 2) * pScaling_factor) * gPed_scale_factor;
+    }
+#else
     half_width = DR_FF((the_pix->width / 2) * pScaling_factor) * gPed_scale_factor;
     half_height = DR_FF((the_pix->height / 2) * pScaling_factor) * gPed_scale_factor;
+#endif
     PedModelUpdate(pActor->model,
         -half_width, -half_height,
         -half_width, half_height,
@@ -765,11 +786,21 @@ void CalcPedWidthNHeight(tPedestrian_data* pPedestrian, br_pixelmap* pPixelmap, 
         scale_to_use = 1.0f;
     }
     reference_pixel_bastard = pPedestrian->sequences->frames[0].pixelmap;
+#ifdef _XBOX
+    {
+        int w, h, ref_w, ref_h;
+        PedPixelmapSize(pPixelmap, &w, &h);
+        PedPixelmapSize(reference_pixel_bastard, &ref_w, &ref_h);
+        *pHeight = (float)h / (float)ref_h * pPedestrian->height * scale_to_use;
+        *pWidth = (float)w / (float)h * *pHeight;
+    }
+#else
     *pHeight = (float)pPixelmap->height
         / (float)reference_pixel_bastard->height
         * pPedestrian->height
         * scale_to_use;
     *pWidth = (float)pPixelmap->width / (float)pPixelmap->height * *pHeight;
+#endif
 }
 
 // IDA: int __usercall PedestrianNextInstruction@<EAX>(tPedestrian_data *pPedestrian@<EAX>, float pDanger_level, int pPosition_explicitly, int pMove_pc)

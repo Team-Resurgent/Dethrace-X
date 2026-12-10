@@ -174,6 +174,13 @@ static void apply_state(HVIDEO hVideo, br_renderer* renderer, const state_stack*
     }
     lighting = state->surface.lighting != 0;
     prelit = state->surface.prelighting != 0;
+    /* lit and not prelit: scaled by the ambient factor, as glrend's fragment stage (car shadows, track lights) */
+    if (lighting && !prelit) {
+        float ka = state->surface.ka;
+        r *= ka;
+        g *= ka;
+        b *= ka;
+    }
     /* primitive */
     rs(dev, D3DRS_COLORWRITEENABLE, (state->prim.flags & PRIMF_COLOUR_WRITE) ? D3DCOLORWRITEENABLE_ALL : 0);
     if (state->prim.colour_map != NULL) {

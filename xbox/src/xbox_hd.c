@@ -419,7 +419,7 @@ void xbx_hd_draw_sides(void) {
     int disp_w, disp_h, pic_x, pic_w, which;
     float s;
 
-    if (!gXbx_hd || sFull != 0) {
+    if (!gXbx_hd || sFull != 0 || !xbx_option(XBX_OPT_SIDE_ART)) {
         return;
     }
     dev = (IDirect3DDevice8*)xbx_video_device();

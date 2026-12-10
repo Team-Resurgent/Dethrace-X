@@ -72,8 +72,15 @@ static const tOption kOptions[XBX_OPT_COUNT] = {
     { "Side art", 2, { "Off", "On" }, 1 },
     /* not in the original: car windows lit by the track's sun */
     { "Window shading", 2, { "Off", "On" }, 0 },
+    /* mipmapped textures from the nearest level, as the 3dfx version, or blended between the two nearest */
+    { "Texture filtering", 2, { "Bilinear", "Trilinear" }, 0 },
+    /* the 3dfx version's smoke, or as thick as the software renderer's in the middle */
+    { "Smoke", 2, { "Original", "Dense" }, 0 },
+    /* the career's races as the pack has them, or the original game's and Splat Pack's first */
+    { "Race order", 2, { "Special Ed.", "Original" }, 0 },
 };
 static int sOptions[XBX_OPT_COUNT];
+static int sLoaded; /* the file read (the pads start after the game has read its race list) */
 
 static const char* const kInputNames[XBX_IN_COUNT] = {
     "A", "B", "X", "Y", "Black", "White", "Left trigger", "Right trigger",
@@ -107,6 +114,28 @@ void xbx_control_set(int action, unsigned inputs) {
     }
 }
 
+/* One input put on an action (in place of its inputs, or beside them): taken off any other action, which gets this
+ * one's old inputs if it is left with none (the two swap), so an input never does two things. */
+void xbx_control_bind(int action, unsigned input, int add) {
+    unsigned old;
+    int i;
+
+    if (action < 0 || action >= COUNT) {
+        return;
+    }
+    input &= ~NOT_BINDABLE;
+    old = sInputs[action];
+    for (i = 0; i < COUNT; i++) {
+        if (i != action && (sInputs[i] & input)) {
+            sInputs[i] &= ~input;
+            if (!add && sInputs[i] == 0) {
+                sInputs[i] = old & ~input;
+            }
+        }
+    }
+    sInputs[action] = add ? (old | input) : input;
+}
+
 void xbx_controls_reset(void) {
     int i;
 
@@ -138,6 +167,21 @@ const char* xbx_option_value_name(int option, int value) {
     return kOptions[option].value_names[value];
 }
 
+int xbx_dense_smoke(void) {
+    return sOptions[XBX_OPT_SMOKE];
+}
+
+int xbx_original_race_order(void) {
+    if (!sLoaded) {
+        xbx_controls_load();
+    }
+    return sOptions[XBX_OPT_RACE_ORDER];
+}
+
+int xbx_trilinear(void) {
+    return sOptions[XBX_OPT_TRILINEAR];
+}
+
 int xbx_window_shading(void) {
     return sOptions[XBX_OPT_WINDOW_SHADING];
 }
@@ -158,6 +202,7 @@ void xbx_controls_load(void) {
     int keymap, i;
     unsigned inputs;
 
+    sLoaded = 1;
     xbx_controls_reset();
     for (i = 0; i < XBX_OPT_COUNT; i++) {
         sOptions[i] = kOptions[i].def;

@@ -43,12 +43,14 @@ const char* xbx_control_name(int action);
 int xbx_control_keymap(int action); /* the game's key map entry (gKey_mapping index) */
 unsigned xbx_control(int action);   /* XBX_IN_BIT's */
 void xbx_control_set(int action, unsigned inputs);
+void xbx_control_bind(int action, unsigned input, int add); /* an input on one action only */
 void xbx_controls_reset(void);
 void xbx_controls_load(void);
 void xbx_controls_save(void);
 const char* xbx_input_name(int input);
 /* and the Options page's settings (saved with them) */
-enum { XBX_OPT_WIDESCREEN, XBX_OPT_ANALOG, XBX_OPT_SIDE_ART, XBX_OPT_WINDOW_SHADING, XBX_OPT_COUNT };
+enum { XBX_OPT_WIDESCREEN, XBX_OPT_ANALOG, XBX_OPT_SIDE_ART, XBX_OPT_WINDOW_SHADING, XBX_OPT_TRILINEAR, XBX_OPT_SMOKE,
+       XBX_OPT_RACE_ORDER, XBX_OPT_COUNT };
 int xbx_option_count(void);
 const char* xbx_option_name(int option);
 int xbx_option(int option);

@@ -4392,6 +4392,7 @@ void MungeCarGraphics(tU32 pFrame_period) {
     int shading = xbx_window_shading();
     int shading_changed = shading != last_shading;
     last_shading = shading;
+    XbxUpdateTextureFiltering();
 #endif
     int i;
     int j;

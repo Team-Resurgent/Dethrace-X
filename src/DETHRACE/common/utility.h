@@ -178,6 +178,7 @@ void GlorifyMaterial(br_material** pArray, int pCount);
 
 #ifdef _XBOX
 int XbxMaterialFileLighting(const br_material* pMaterial, br_scalar* pKa, br_scalar* pKd);
+void XbxUpdateTextureFiltering(void);
 #endif
 
 void WhitenVertexRGB(br_model** pArray, int pN);

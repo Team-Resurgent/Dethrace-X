@@ -274,12 +274,21 @@ void LoadTheGame(int pSlot_index) {
     SwitchToLoresMode();
     SetCarStorageTexturingLevel(&gOur_car_storage_space, GetCarTexturingLevel(), eCTL_full);
     gProgram_state.skill_level = gSaved_games[pSlot_index]->skill_level;
+#ifdef _XBOX
+    // saved at its place in the file (Options > Race order)
+    gProgram_state.current_race_index = XbxRaceListIndex(gSaved_games[pSlot_index]->current_race_index);
+#else
     gProgram_state.current_race_index = gSaved_games[pSlot_index]->current_race_index;
+#endif
     InitGame(gProgram_state.current_race_index);
     gProgram_state.number_of_cars = gSaved_games[pSlot_index]->number_of_cars;
     memcpy(gProgram_state.cars_available, gSaved_games[pSlot_index]->cars_available, sizeof(gProgram_state.cars_available));
     for (i = 0; i < gNumber_of_races; i++) {
+#ifdef _XBOX
+        gRace_list[i].been_there_done_that = gSaved_games[pSlot_index]->race_info[XbxRaceFileIndex(i)].been_there_done_that;
+#else
         gRace_list[i].been_there_done_that = gSaved_games[pSlot_index]->race_info[i].been_there_done_that;
+#endif
     }
     for (i = 0; i < gNumber_of_racers; i++) {
         gOpponents[i].dead = gSaved_games[pSlot_index]->opponent_info[i].dead;
@@ -745,10 +754,18 @@ void MakeSavedGame(tSave_game** pSave_record) {
     (*pSave_record)->version = SAVEGAME_VERSION;
     (*pSave_record)->frank_or_annitude = gProgram_state.frank_or_anniness;
     (*pSave_record)->game_completed = gProgram_state.game_completed;
+#ifdef _XBOX
+    // each race at its place in the file, so the save is the same game in either race order
+    (*pSave_record)->current_race_index = XbxRaceFileIndex(gProgram_state.current_race_index);
+    for (i = 0; gNumber_of_races > i; i++) {
+        (*pSave_record)->race_info[XbxRaceFileIndex(i)].been_there_done_that = gRace_list[i].been_there_done_that;
+    }
+#else
     (*pSave_record)->current_race_index = gProgram_state.current_race_index;
     for (i = 0; gNumber_of_races > i; i++) {
         (*pSave_record)->race_info[i].been_there_done_that = gRace_list[i].been_there_done_that;
     }
+#endif
     for (i = 0; gNumber_of_racers > i; i++) {
         (*pSave_record)->opponent_info[i].dead = gOpponents[i].dead;
     }

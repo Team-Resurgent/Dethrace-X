@@ -68,6 +68,7 @@
 #define C_BADGE_A 0xFF3DB24Au
 #define C_BADGE_B 0xFFD8443Cu
 #define C_BADGE_X 0xFF3C78D8u
+#define C_BADGE_Y 0xFFE8B820u
 
 #define REPEAT_AFTER 24 /* frames a direction is held before it repeats */
 #define REPEAT_EVERY 6
@@ -79,6 +80,7 @@ enum { ROW_RESUME, ROW_CONTROLS, ROW_OPTIONS, ROW_RESTART, ROW_EXIT, ROW_COUNT }
 #define M_A IN(A)
 #define M_B IN(B)
 #define M_X IN(X)
+#define M_Y IN(Y)
 #define M_BACK IN(BACK)
 #define M_UP (IN(UP) | IN(LS_UP))
 #define M_DOWN (IN(DOWN) | IN(LS_DOWN))
@@ -172,8 +174,12 @@ static void update_controls(unsigned pressed, int step) {
                 go_main();
             }
         }
+    } else if (pressed & M_Y) {
+        /* Y takes every input off the action */
+        xbx_control_set(sCursor, 0);
+        sChanged = 1;
     } else if (pressed & (M_A | M_X)) {
-        /* A puts the action on the next input pressed alone, X on it as well */
+        /* A puts the action on the next input pressed alone, X on it as well; either way only on it */
         sAdd = (pressed & M_A) == 0;
         sPage = PAGE_CAPTURE;
     }
@@ -186,7 +192,7 @@ static void update_capture(unsigned pressed) {
         return;
     }
     in &= ~(in - 1); /* one, if two came at once */
-    xbx_control_set(sCursor, sAdd ? (xbx_control(sCursor) | in) : in);
+    xbx_control_bind(sCursor, in, sAdd);
     sChanged = 1;
     sPage = PAGE_CONTROLS;
 }
@@ -274,6 +280,7 @@ int xbx_menu_update(void) {
             sClosing = 0;
             if (sChanged) {
                 xbx_controls_save();
+                XbxApplyRaceOrder();
             }
         }
         return sOpen;
@@ -378,16 +385,24 @@ static void footer_change(void) {
     hint(x, "B", C_BADGE_B, "Back");
 }
 
-static void footer(const char* a, const char* x, const char* b) {
-    static const float kGap = 34.0f;
+static void footer_y(const char* a, const char* x, const char* y, const char* b) {
+    static const float kGap = 30.0f;
     /* measured first, to centre them */
-    float at = CENTRE_X - (hint_width(a) + kGap + (x ? hint_width(x) + kGap : 0.0f) + hint_width(b)) * 0.5f;
+    float at = CENTRE_X - (hint_width(a) + kGap + (x ? hint_width(x) + kGap : 0.0f) + (y ? hint_width(y) + kGap : 0.0f)
+                              + hint_width(b)) * 0.5f;
 
     at += hint(at, "A", C_BADGE_A, a) + kGap;
     if (x != NULL) {
         at += hint(at, "X", C_BADGE_X, x) + kGap;
     }
+    if (y != NULL) {
+        at += hint(at, "Y", C_BADGE_Y, y) + kGap;
+    }
     hint(at, "B", C_BADGE_B, b);
+}
+
+static void footer(const char* a, const char* x, const char* b) {
+    footer_y(a, x, NULL, b);
 }
 
 static void panel(const char* title) {
@@ -490,7 +505,7 @@ static void draw_controls(void) {
             sAdd ? "Press the button to add. Back cancels." : "Press the new button. Back cancels.", C_HINT,
             OVL_ALIGN_CENTRE);
     } else if (sCursor < xbx_control_count()) {
-        footer("Change", "Add another", "Back");
+        footer_y("Change", "Add", "Clear", "Back");
     } else {
         footer("Select", NULL, "Back");
     }
@@ -515,6 +530,21 @@ static void draw_options(void) {
             "Side art: the pack's art beside the 4:3 cockpit, map and", C_LABEL, OVL_ALIGN_CENTRE);
         text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP + 30.0f,
             "menus in widescreen, or black. Applies at once.", C_LABEL, OVL_ALIGN_CENTRE);
+    } else if (sCursor == XBX_OPT_SMOKE) {
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP,
+            "Smoke: Dense is as thick as the DOS version's at", C_LABEL, OVL_ALIGN_CENTRE);
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP + 30.0f,
+            "its middle. Original is the 3dfx version's.", C_LABEL, OVL_ALIGN_CENTRE);
+    } else if (sCursor == XBX_OPT_RACE_ORDER) {
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP,
+            "Race order: Original puts Carmageddon's and the Splat", C_LABEL, OVL_ALIGN_CENTRE);
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP + 30.0f,
+            "Pack's races first, in their order. Saves keep working.", C_LABEL, OVL_ALIGN_CENTRE);
+    } else if (sCursor == XBX_OPT_TRILINEAR) {
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP,
+            "Texture filtering: trilinear blends between mipmap", C_LABEL, OVL_ALIGN_CENTRE);
+        text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP + 30.0f,
+            "levels, with no seams in the distance. Applies at once.", C_LABEL, OVL_ALIGN_CENTRE);
     } else if (sCursor == XBX_OPT_WINDOW_SHADING) {
         text(OVL_FONT_SMALL, CENTRE_X, LIST_Y + (count + 1) * LIST_STEP,
             "Window shading: car windows lit by the sun, darker away", C_LABEL, OVL_ALIGN_CENTRE);

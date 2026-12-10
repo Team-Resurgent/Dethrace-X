@@ -142,8 +142,23 @@ void ActualActionReplayHeadups(int pSpecial_zappy_bastard) {
     // tU16 to_play_col1;
     // tU16 to_play_col2;
 
+#ifdef _XBOX
+    br_pixelmap* hd_back = NULL;
+    br_pixelmap* lo = NULL;
+#endif
+
     the_time = PDGetTotalTime();
     if (!gSave_file && !PDKeyDown(KEY_SHIFT_ANY)) {
+#ifdef _XBOX
+        // HD: the cockpit draws these on its 640x480 picture, shown half as big again; outside the car the picture
+        // is 1280x720 and they came out small in its corner, with the progress line (the code's 640x480 places)
+        // across the middle. Drawn on a 640x480 picture and put on as the cockpit's is, both views are the same.
+        lo = xbx_hd_replay_begin();
+        if (lo != NULL) {
+            hd_back = gBack_screen;
+            gBack_screen = lo;
+        }
+#endif
 
         if ((the_time / 400) % 2) {
             DRMaskedStamp(gCurrent_graf_data->action_replay_R_x,
@@ -239,6 +254,12 @@ void ActualActionReplayHeadups(int pSpecial_zappy_bastard) {
                 GetMiscString(kMiscString_StandardCamera + gAction_replay_camera_mode),
                 2 * gCurrent_graf_data->action_replay_cam_text_x);
         }
+#ifdef _XBOX
+        if (lo != NULL) {
+            gBack_screen = hd_back;
+            xbx_hd_replay_end(lo);
+        }
+#endif
         TurnOnPaletteConversion();
         DoMouseCursor();
         TurnOffPaletteConversion();

@@ -1271,12 +1271,37 @@ void RenderRecordedSmokeCircles(void) {
     tU8 blu;
 
     BrQsort(gBR_smoke_pointers, gN_BR_smoke_structs, sizeof(void*), CmpSmokeZ);
+#ifdef _XBOX
+    // Dense smoke: the puff's texture filtered, its edge fading over a texel, not the 64x64 disc's steps showing
+    {
+        br_uint_32 flags = xbx_dense_smoke() ? (gBlend_material->flags | BR_MATF_MAP_INTERPOLATION)
+                                             : (gBlend_material->flags & ~BR_MATF_MAP_INTERPOLATION);
+        if (flags != gBlend_material->flags) {
+            gBlend_material->flags = flags;
+            BrMaterialUpdate(gBlend_material, BR_MATU_RENDERING);
+        }
+    }
+#endif
 
     for (i = 0; i < gN_BR_smoke_structs; i++) {
         smoke = gBR_smoke_pointers[i];
         BrVector3Copy(&gBlend_actor->t.t.translate.t, &smoke->pos);
         gBlend_actor->t.t.mat.m[0][0] = smoke->r;
         gBlend_actor->t.t.mat.m[1][1] = smoke->r / smoke->aspect;
+#ifdef _XBOX
+        // Options > Smoke: Dense is the software renderer's opacity in the middle of the puff (the smoke shade
+        // tables' 0.25/0.6/0.9 at a quarter/half/three quarters of the way to the smoke colour)
+        if (xbx_dense_smoke()) {
+            br_scalar s = smoke->strength;
+            br_scalar a = s <= 0.f ? 0.f
+                : s < .25f         ? s
+                : s < .5f          ? .25f + (s - .25f) * 1.4f
+                : s < .75f         ? .6f + (s - .5f) * 1.2f
+                : s < 1.f          ? 1.f - (1.f - s) * .4f
+                                   : 1.f;
+            gBlend_material->extra_prim[1].v.x = BrFloatToFixed(a * 255.0f);
+        } else
+#endif
         gBlend_material->extra_prim[1].v.x = BrFloatToFixed(smoke->strength * 150.0f);
         BrMaterialUpdate(gBlend_material, BR_MATU_EXTRA_PRIM);
 

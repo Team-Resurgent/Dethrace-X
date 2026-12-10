@@ -168,6 +168,10 @@ FILE* OpenRaceFile(void);
 
 void SkipRestOfRace(FILE* pF);
 
+#ifdef _XBOX
+int XbxRaceFileIndex(int pList_index);
+int XbxRaceListIndex(int pFile_index);
+#endif
 void LoadRaces(tRace_list_spec* pRace_list, int* pCount, int pRace_type_index);
 
 void UnlockOpponentMugshot(int pIndex);

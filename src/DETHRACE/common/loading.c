@@ -2608,6 +2608,137 @@ void SkipRestOfRace(FILE* pF) {
     }
 }
 
+#ifdef _XBOX
+// Options > Race order. The career's races in RACES.TXT's order (the Special Edition's), or the original game's
+// and the Splat Pack's first, in their order (the pack's own KRACES.TXT has it), then the Special Edition's own
+// in theirs; the file's last race stays last. gRace_list[i] is the file's race gXbx_race_file[i], while the
+// list is the career's (gXbx_race_order >= 0); a save keeps each race at its place in the file.
+static const char* const gXbx_original_races[] = {
+    "Maim Street", "Coastal Carnage", "MAYAN MAYHEM", "JAIL BRAKE", "Fridge Racer", "Death Valley",
+    "ICING ON THE QUAKE", "DROWN IN THE SUMPS", "Pit Stop", "Industrial Injury", "Avenue of Atrocities",
+    "TINSEL TOWN", "TOTALLY TWISTED", "Mist Me!", "SPLAT TRACK", "Chiller", "Erasing Arizona", "KNIGHT RIDERS",
+    "600ft Under", "Mangled at the Mall", "INCA-PACITATED", "I Scream in the Sun", "MagnaChem Mayhem",
+    "MELTDOWN ALLEY", "Off Quay", "Halfway to Hell", "Industrial Action", "SLAYRIDE", "DAMMIT", "Wall Street Crash",
+    "Terror on the Trails", "Roswell That Ends Well", "TOWERS OF TORMENT", "Shafts of Fright",
+    "RAMPAGE ON THE RAMPARTS", "Top Gear Thrash", "Acid Reign", "Hitch hiker Harvest", "AZTEC WRECK",
+    "Slaughter City", "NUCLEAR WASTED", "Mine's a Large One", "Slalom Slayfest", "WINTER SPURTS",
+    "High Rise Horror", "ISLE BE DAMNED", "Fragged at the Factory", "By the seascythe", "FIGURE OF HATE",
+    "Desert Storm", "Ramp Rampage", "ARMOURGEDDON", "Blood on the Rooftops", "Downtown Devastation",
+    "SURREAL THING", "Beaches of Blood", "Beef Curtains", "RING OF FIRE",
+};
+static int gXbx_race_file[100];
+static int gXbx_race_count;
+static int gXbx_race_order = -1;
+
+static void XbxRaceOrder(tRace_list_spec* pBy_file, int pCount, int pOriginal, int* pOrder) {
+    char used[100];
+    int i;
+    int f;
+    int n;
+
+    memset(used, 0, sizeof(used));
+    n = 0;
+    if (pOriginal) {
+        for (i = 0; i < COUNT_OF(gXbx_original_races); i++) {
+            for (f = 0; f < pCount - 1; f++) {
+                if (!used[f] && strcasecmp(pBy_file[f].name, gXbx_original_races[i]) == 0) {
+                    used[f] = 1;
+                    pOrder[n++] = f;
+                    break;
+                }
+            }
+        }
+    }
+    for (f = 0; f < pCount; f++) {
+        if (!used[f]) {
+            pOrder[n++] = f;
+        }
+    }
+}
+
+// LoadRaces' ranks, from each race's place in the list
+static void XbxRankRaces(tRace_list_spec* pRace_list, int* pCount) {
+    int i;
+
+    for (i = 0; i < *pCount; i++) {
+        pRace_list[i].suggested_rank = 99 - 100 * i / (*pCount - 3);
+        pRace_list[i].rank_required = i >= 3 ? pRace_list[i - 2].suggested_rank : 99;
+    }
+    pRace_list[*pCount - 1].rank_required = 1;
+    if (pRace_list[*pCount - 2].rank_required == 1) {
+        --*pCount;
+    }
+    for (i = 0; i < *pCount; i++) {
+        pRace_list[i].best_rank = i >= *pCount - 3 ? 1 : pRace_list[i + 3].suggested_rank + 1;
+    }
+}
+
+// the names LoadRaces has just read (in the file's order) put in the option's (the rest, as LoadRaces leaves
+// it, stays at its place in the list)
+static void XbxOrderLoadedRaces(tRace_list_spec* pRace_list, int pCount, int pRace_type_index) {
+    static tRace_list_spec by_file[100];
+    int i;
+
+    gXbx_race_order = -1;
+    for (i = 0; i < COUNT_OF(gXbx_race_file); i++) {
+        gXbx_race_file[i] = i;
+    }
+    if (pRace_type_index != -1 || pCount < 4 || pCount > COUNT_OF(gXbx_race_file)) {
+        return;
+    }
+    gXbx_race_count = pCount;
+    gXbx_race_order = xbx_original_race_order();
+    memcpy(by_file, pRace_list, pCount * sizeof(tRace_list_spec));
+    XbxRaceOrder(by_file, pCount, gXbx_race_order, gXbx_race_file);
+    for (i = 0; i < pCount; i++) {
+        memcpy(pRace_list[i].name, by_file[gXbx_race_file[i]].name, sizeof(pRace_list[i].name));
+    }
+}
+
+int XbxRaceFileIndex(int pList_index) {
+    return pList_index >= 0 && pList_index < COUNT_OF(gXbx_race_file) ? gXbx_race_file[pList_index] : pList_index;
+}
+
+int XbxRaceListIndex(int pFile_index) {
+    int i;
+
+    for (i = 0; i < COUNT_OF(gXbx_race_file); i++) {
+        if (gXbx_race_file[i] == pFile_index) {
+            return i;
+        }
+    }
+    return pFile_index;
+}
+
+// The option changed (the port's menu closing): the career's list, if that is what is loaded, put in its order,
+// each race keeping what it had (done or not), the race being played or picked still the same race.
+void XbxApplyRaceOrder(void) {
+    static tRace_list_spec by_file[100];
+    int order;
+    int current_file;
+    int count;
+    int i;
+
+    order = xbx_original_race_order();
+    if (gXbx_race_order < 0 || order == gXbx_race_order || gNet_mode) {
+        return;
+    }
+    for (i = 0; i < gXbx_race_count; i++) {
+        by_file[gXbx_race_file[i]] = gRace_list[i];
+    }
+    current_file = XbxRaceFileIndex(gProgram_state.current_race_index);
+    XbxRaceOrder(by_file, gXbx_race_count, order, gXbx_race_file);
+    for (i = 0; i < gXbx_race_count; i++) {
+        gRace_list[i] = by_file[gXbx_race_file[i]];
+    }
+    count = gXbx_race_count;
+    XbxRankRaces(gRace_list, &count);
+    gNumber_of_races = count;
+    gProgram_state.current_race_index = XbxRaceListIndex(current_file);
+    gXbx_race_order = order;
+}
+#endif
+
 // IDA: void __usercall LoadRaces(tRace_list_spec *pRace_list@<EAX>, int *pCount@<EDX>, int pRace_type_index@<EBX>)
 // FUNCTION: CARM95 0x00424116
 void LoadRaces(tRace_list_spec* pRace_list, int* pCount, int pRace_type_index) {
@@ -2637,6 +2768,9 @@ void LoadRaces(tRace_list_spec* pRace_list, int* pCount, int pRace_type_index) {
 
     *pCount = i;
     fclose(f);
+#ifdef _XBOX
+    XbxOrderLoadedRaces(pRace_list, *pCount, pRace_type_index);
+#endif
 
 #ifdef DETHRACE_FIX_BUGS
     if (harness_game_info.mode == eGame_carmageddon_demo || harness_game_info.mode == eGame_splatpack_demo || harness_game_info.mode == eGame_splatpack_xmas_demo) {
@@ -2746,7 +2880,11 @@ void LoadRaceInfo(int pRace_index, tRace_info* pRace_info) {
     tText_chunk* the_chunk;
 
     f = OpenRaceFile();
+#ifdef _XBOX
+    temp_index = XbxRaceFileIndex(pRace_index);
+#else
     temp_index = pRace_index;
+#endif
 
     while (temp_index--) {
         PossibleService();

@@ -67,8 +67,11 @@ In the menus the d-pad or left stick moves, A selects and B goes back.
 
 Pressing BACK opens the Dethrace-X menu at any time:
 
-- **Controls**: change or add pad inputs for every driving action
-- **Options**: Widescreen (needs a restart) and Analog steering
+- **Controls**: change, add or clear the pad inputs of every driving action (an input does one thing only:
+  given to another action, the two swap)
+- **Options**: Widescreen (needs a restart), Analog steering, Side art, Window shading, Texture filtering
+  (bilinear as the 3dfx version, or trilinear), Smoke (the 3dfx version's, or as dense as the DOS version's
+  middle) and Race order (the Special Edition's, or the original game's and Splat Pack's races first)
 - **Restart game** or **Exit to dashboard**
 
 ## Building

@@ -355,6 +355,100 @@ const char* xbx_hd_pixelmap_alias(const char* name) {
     return NULL;
 }
 
+/* ---------------------------------------------------------------- the Action Replay's controls */
+
+/* While a replay is on outside the car: a 640x480 picture its controls are drawn on, of the back screen's kind (565
+ * here, as the 3dfx renderer's), and the rows of it they took (cleared for the next frame). Let go at the next Swap
+ * with no replay, or none outside the car. */
+static br_pixelmap* sReplayLo;
+static unsigned char sReplayRows[LO_H];
+
+static int pixel_bytes(const br_pixelmap* pm) {
+    return pm->type == BR_PMT_RGB_565 ? 2 : pm->type == BR_PMT_INDEX_8 ? 1 : 0;
+}
+
+br_pixelmap* xbx_hd_replay_begin(void) {
+    int y, bytes;
+
+    if (!gXbx_hd || sFull != 1 || gBack_screen == NULL || (bytes = pixel_bytes(gBack_screen)) == 0) {
+        return NULL;
+    }
+    if (sReplayLo != NULL && sReplayLo->type != gBack_screen->type) {
+        BrPixelmapFree(sReplayLo);
+        sReplayLo = NULL;
+    }
+    if (sReplayLo == NULL) {
+        sReplayLo = BrPixelmapAllocate(gBack_screen->type, LO_W, LO_H, NULL, BR_PMAF_NORMAL);
+        if (sReplayLo == NULL) {
+            return NULL;
+        }
+        memset(sReplayLo->pixels, 0, (size_t)sReplayLo->row_bytes * LO_H);
+        memset(sReplayRows, 0, sizeof(sReplayRows));
+    }
+    for (y = 0; y < LO_H; y++) {
+        if (sReplayRows[y]) {
+            memset((unsigned char*)sReplayLo->pixels + y * sReplayLo->row_bytes, 0, (size_t)LO_W * bytes);
+            sReplayRows[y] = 0;
+        }
+    }
+    return sReplayLo;
+}
+
+/* its pixels but 0 put on the back screen half as big again, the middle 960x720 (where the cockpit's picture is
+ * shown), each display pixel from the 640x480 one under it */
+void xbx_hd_replay_end(br_pixelmap* back) {
+    static short src_x[LO_W * 3 / 2];
+    static int made;
+    const int out_w = LO_W * 3 / 2, out_x = (HD_W - out_w) / 2;
+    int x, y, bytes;
+
+    if (back == NULL || gBack_screen == NULL || gBack_screen->type != back->type || gBack_screen->width < HD_W
+        || gBack_screen->height < HD_H || (bytes = pixel_bytes(back)) == 0) {
+        return;
+    }
+    if (!made) {
+        for (x = 0; x < out_w; x++) {
+            src_x[x] = (short)(x * 2 / 3);
+        }
+        made = 1;
+    }
+    for (y = 0; y < LO_H; y++) {
+        const unsigned int* w = (const unsigned int*)((const unsigned char*)back->pixels + y * back->row_bytes);
+        int words = LO_W * bytes / 4;
+        for (x = 0; x < words && w[x] == 0; x++) {
+        }
+        sReplayRows[y] = x < words;
+    }
+    for (y = 0; y < HD_H; y++) {
+        int sy = y * 2 / 3;
+        const unsigned char* row;
+        unsigned char* d;
+
+        if (!sReplayRows[sy]) {
+            continue;
+        }
+        row = (const unsigned char*)back->pixels + sy * back->row_bytes;
+        d = (unsigned char*)gBack_screen->pixels + y * gBack_screen->row_bytes + out_x * bytes;
+        if (bytes == 2) {
+            const unsigned short* s16 = (const unsigned short*)row;
+            unsigned short* d16 = (unsigned short*)d;
+            for (x = 0; x < out_w; x++) {
+                unsigned short c = s16[src_x[x]];
+                if (c != 0) {
+                    d16[x] = c;
+                }
+            }
+        } else {
+            for (x = 0; x < out_w; x++) {
+                unsigned char c = row[src_x[x]];
+                if (c != 0) {
+                    d[x] = c;
+                }
+            }
+        }
+    }
+}
+
 /* ---------------------------------------------------------------- the art beside the 640x480 picture */
 
 typedef struct {
@@ -419,6 +513,10 @@ void xbx_hd_draw_sides(void) {
     int disp_w, disp_h, pic_x, pic_w, which;
     float s;
 
+    if (sReplayLo != NULL && (!gAction_replay_mode || sFull != 1)) {
+        BrPixelmapFree(sReplayLo);
+        sReplayLo = NULL;
+    }
     if (!gXbx_hd || sFull != 0 || !xbx_option(XBX_OPT_SIDE_ART)) {
         return;
     }

@@ -1837,6 +1837,38 @@ int XbxMaterialFileLighting(const br_material* pMaterial, br_scalar* pKa, br_sca
 }
 #endif
 
+#ifdef _XBOX
+// Options > Texture filtering: the mipmapped materials blended between levels or not, as the option is now
+static int gXbx_trilinear_set = -1;
+
+static br_uint_32 BR_CALLBACK XbxSetMipInterpolation(br_material* pMaterial, void* pArg) {
+    br_uint_32 flags = pMaterial->flags;
+
+    if (flags & BR_MATF_MAP_ANTIALIASING) {
+        if (gXbx_trilinear_set) {
+            flags |= BR_MATF_MIP_INTERPOLATION;
+        } else {
+            flags &= ~BR_MATF_MIP_INTERPOLATION;
+        }
+        if (flags != pMaterial->flags) {
+            pMaterial->flags = flags;
+            BrMaterialUpdate(pMaterial, BR_MATU_RENDERING);
+        }
+    }
+    return 0;
+}
+
+// Each frame of a race (and at a material's making): the materials there are, when the option changed.
+void XbxUpdateTextureFiltering(void) {
+    int trilinear = xbx_trilinear();
+
+    if (trilinear != gXbx_trilinear_set) {
+        gXbx_trilinear_set = trilinear;
+        BrMaterialEnum(NULL, XbxSetMipInterpolation, NULL);
+    }
+}
+#endif
+
 // IDA: void __usercall GlorifyMaterial(br_material **pArray@<EAX>, int pCount@<EDX>)
 void GlorifyMaterial(br_material** pArray, int pCount) {
     int i;
@@ -1864,6 +1896,11 @@ void GlorifyMaterial(br_material** pArray, int pCount) {
             }
             if (gUse_mip_maps) {
                 pArray[i]->flags |= BR_MATF_MAP_ANTIALIASING;
+#ifdef _XBOX
+                if (xbx_trilinear()) {
+                    pArray[i]->flags |= BR_MATF_MIP_INTERPOLATION;
+                }
+#endif
             }
             if (gPerspective_is_fast) {
                 pArray[i]->flags |= BR_MATF_PERSPECTIVE;

@@ -989,6 +989,21 @@ void MungePedestrianSequence(tPedestrian_data* pPedestrian, int pAction_changed)
     } else {
         heading_difference = gCamera_to_horiz_angle;
     }
+#ifdef _XBOX
+    // A ped's sequence is the one for its heading against the line from the camera. Stood still on the edge of
+    // two, the camera's slightest sway swapped them every frame (and stepped a frame each swap); the one it has
+    // is kept until the heading is a few degrees past the edge.
+    if (!pAction_changed) {
+        for (i = 0; i < the_action->number_of_bearings; i++) {
+            if (the_action->sequences[i].sequence_index == pPedestrian->current_sequence) {
+                br_scalar lo = i > 0 ? the_action->sequences[i - 1].max_bearing : -1000.f;
+                if (heading_difference > lo - 4.f && heading_difference <= the_action->sequences[i].max_bearing + 4.f) {
+                    return;
+                }
+            }
+        }
+    }
+#endif
     for (i = 0; i < the_action->number_of_bearings; i++) {
         if (heading_difference <= the_action->sequences[i].max_bearing) {
             the_sequence = the_action->sequences[i].sequence_index;
@@ -1415,11 +1430,29 @@ void MungePedestrianPath(tPedestrian_data* pPedestrian, float pDanger_level, br_
         if (!pPedestrian->irreversable
             && pDanger_level != 0.f
             && BrVector3Dot(&pPedestrian->direction, pDanger_direction) > 0.f) {
+#ifdef _XBOX
+            // Where the path leads towards the car both ways (a bend, an end that turns back), the way back faced
+            // the car too and the ped turned round again the next frame, and the next: stood still, flicking left
+            // and right, a frame of its walk each turn. A turn that still faces the car is not made.
+            tPedestrian_data before = *pPedestrian;
+            int next;
+
+            pPedestrian->instruction_direction = -pPedestrian->instruction_direction;
+            gInitial_instruction = NULL;
+            next = PedestrianNextInstruction(pPedestrian, pDanger_level, 0, 1);
+            if (pPedestrian->hit_points != -100 && pPedestrian->current_action == before.current_action
+                && BrVector3Dot(&pPedestrian->direction, pDanger_direction) > 0.f) {
+                *pPedestrian = before;
+            } else if (next != 0) {
+                ChangeActionTo(pPedestrian, 0, 0);
+            }
+#else
             pPedestrian->instruction_direction = -pPedestrian->instruction_direction;
             gInitial_instruction = NULL;
             if (PedestrianNextInstruction(pPedestrian, pDanger_level, 0, 1) != 0) {
                 ChangeActionTo(pPedestrian, 0, 0);
             }
+#endif
         }
         if (pPedestrian->last_special_volume != NULL
             && pPedestrian->last_special_volume->viscosity_multiplier != 1.f) {

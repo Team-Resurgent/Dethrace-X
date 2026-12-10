@@ -56,6 +56,9 @@ int xbx_hd_map_frame(void);
 struct tCar_spec_struct;
 void xbx_hd_car_hud(struct tCar_spec_struct* car);
 const char* xbx_hd_pixelmap_alias(const char* name);
+struct br_pixelmap;
+struct br_pixelmap* xbx_hd_replay_begin(void); /* the Action Replay's controls: 640x480 to draw them on, or NULL */
+void xbx_hd_replay_end(struct br_pixelmap* back); /* and that put on the back screen as the cockpit's picture is */
 
 /* the pads (xbox/src/xbox_input.c): how far the analog inputs on a driving action (gKey_mapping index) are pushed,
  * 0..0x10000, or -1 for none; and how many of the game's interface screens (DoInterfaceScreen) are up, so the
@@ -64,6 +67,13 @@ int xbx_analog(int keymap);
 
 /* Options > Window shading (xbox/src/xbox_controls.c): car windows lit by the track's sun */
 int xbx_window_shading(void);
+/* Options > Texture filtering: blended between mipmap levels (trilinear), else the nearest level */
+int xbx_trilinear(void);
+/* Options > Smoke: as thick as the software renderer's middle, not the 3dfx version's thinner smoke */
+int xbx_dense_smoke(void);
+/* Options > Race order: the original game's (and Splat Pack's) races first, in their order */
+int xbx_original_race_order(void);
+void XbxApplyRaceOrder(void); /* the career's races put in the order the option has now (loading.c) */
 extern int gXbx_interface_depth;
 
 #endif

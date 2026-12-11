@@ -1833,6 +1833,14 @@ int DoMultiPlayerStart(void) {
     gAsk_time = 0;
     AboutToLoadFirstCar();
     result = JoinOrHostGame(&game_to_join);
+#if defined(DETHRACE_FIX_BUGS)
+    /* dethrace allocates the car list for the host only (below), but a joiner uses it too (ChooseNetCar, the
+       host's car details message) and NetLeaveGame frees it on everyone: a joiner read and wrote through NULL,
+       and leaving (the host gone) asserted in BrMemFree. Allocated for joining as well. */
+    if (result == eJoin_or_host_join && gCar_details == NULL) {
+        gCar_details = BrMemCalloc(gNumber_of_racers, sizeof(tCar_detail_info), kMem_net_car_spec);
+    }
+#endif
     switch (result) {
     case eJoin_or_host_cancel:
         return 0;
@@ -1874,7 +1882,9 @@ int DoMultiPlayerStart(void) {
         }
     case eJoin_or_host_host:
 #if defined(DETHRACE_FIX_BUGS)
-        gCar_details = BrMemCalloc(gNumber_of_racers, sizeof(tCar_detail_info), kMem_net_car_spec);
+        if (gCar_details == NULL) {
+            gCar_details = BrMemCalloc(gNumber_of_racers, sizeof(tCar_detail_info), kMem_net_car_spec);
+        }
 #endif
 #if defined(DETHRACE_FIX_BUGS)
         /* Don't allow hosting a game when the game is launched with --no-bind */

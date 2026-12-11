@@ -458,7 +458,9 @@ void NetLeaveGame(tNet_game_details* pNet_game) {
         gProgram_state.prog_status = eProg_idling;
         gOnly_receive_guarantee_replies = 0;
 #ifdef DETHRACE_FIX_BUGS
-        BrMemFree(gCar_details);
+        if (gCar_details != NULL) {
+            BrMemFree(gCar_details);
+        }
         gCar_details = NULL;
 #endif
     }

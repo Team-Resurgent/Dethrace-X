@@ -38,7 +38,7 @@ static const tControl kControls[] = {
     { "Look left", 50, IN(RS_LEFT) },
     { "Look right", 52, IN(RS_RIGHT) },
     { "Look ahead", 51, IN(RS_DOWN) },
-    { "Change down", 55, IN(LTHUMB) },
+    { "Gear down / wheelspin", 55, IN(LTHUMB) }, /* held with the accelerator: the wheels spin */
     { "Action replay", 57, IN(RTHUMB) },
     { "Pratcam", 35, IN(LEFT) },
     { "Mirror", 34, IN(RIGHT) },

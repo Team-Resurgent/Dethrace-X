@@ -58,7 +58,7 @@ place of the copy in `DATA`.
 | D-pad up / down | Camera nearer / further |
 | D-pad left / right | Pratcam / mirror |
 | Right stick left / right / down | Look left / right / ahead |
-| Left stick click | Change down |
+| Left stick click | Gear down / wheelspin (hold with the accelerator to spin the wheels) |
 | Right stick click | Action replay |
 | START | The game's menu |
 | BACK | Dethrace-X menu |

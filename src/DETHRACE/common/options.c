@@ -389,6 +389,12 @@ void GetGraphicsOptions(void) {
     if (gRadio_bastards__options[5].current_value > 3) {
         gRadio_bastards__options[5].current_value = 3;
     }
+#ifdef DETHRACE_FIX_BUGS
+    /* a Yon past Distant's 35 (the SE pack's OPTIONS.TXT has 50) went negative: no option shown. Shown as Distant */
+    if (gRadio_bastards__options[5].current_value < 0) {
+        gRadio_bastards__options[5].current_value = 0;
+    }
+#endif
 
     br_value = GetYonFactor();
     if (br_value >= 1.f) {
@@ -484,7 +490,11 @@ void SetGraphicsOptions(void) {
         break;
     }
 
-    SetYon(35.f - gRadio_bastards__options[5].current_value * 5.f);
+#ifdef DETHRACE_FIX_BUGS
+    /* Distant kept on a Yon past it keeps that Yon rather than cutting it to 35 */
+    if (gRadio_bastards__options[5].current_value != 0 || GetYon() < 35.f)
+#endif
+        SetYon(35.f - gRadio_bastards__options[5].current_value * 5.f);
 
     switch (gRadio_bastards__options[6].current_value) {
     case 0:

@@ -55,7 +55,7 @@ typedef struct _VIDEO {
     int tex_pooled;
 
     /* the colour key of a 565 texture is compared with the texel expanded to ARGB (xemu), not as stored (NV2A) */
-    br_boolean key_565_argb;
+    br_boolean key_565_argb, key_probed;
 } VIDEO, *HVIDEO;
 
 /*

@@ -448,14 +448,18 @@ static br_uint_16 probe_draw(HVIDEO hVideo, IDirect3DTexture8* src, IDirect3DTex
 /*
  * The NV2A compares a texture's colour key with the texel as stored (0xF81F for magenta in 565); xemu compares it
  * with the texel expanded to ARGB (0xFFFF00FF), so the 2D overlay's magenta covered the 3D there. Asked once, by
- * drawing.
+ * drawing, at the first keyed draw: in a frame, as the overlay's own clears are (done as the device was opened, it
+ * spoilt the cars' depth on the console).
  */
 static void probe_key_565(HVIDEO hVideo) {
     IDirect3DDevice8* dev = hVideo->dev;
     IDirect3DTexture8 *src = NULL, *dst = NULL;
     D3DLOCKED_RECT lr;
     int i;
+    float pic_scale = hVideo->pic_scale;
+    int pic_x = hVideo->pic_x, pic_y = hVideo->pic_y, bb_width = hVideo->bb_width, bb_height = hVideo->bb_height;
 
+    hVideo->key_probed = BR_TRUE;
     if (FAILED(IDirect3DDevice8_CreateTexture(dev, PROBE_W, PROBE_H, 1, 0, D3DFMT_LIN_R5G6B5, 0, &src))
         || FAILED(IDirect3DDevice8_CreateTexture(dev, PROBE_W, PROBE_H, 1, 0, D3DFMT_LIN_R5G6B5, 0, &dst))) {
         goto done;
@@ -466,6 +470,8 @@ static void probe_key_565(HVIDEO hVideo) {
     IDirect3DTexture8_UnlockRect(src, 0);
 
     hVideo->pic_scale = 1.0f;
+    hVideo->pic_x = 0;
+    hVideo->pic_y = 0;
     hVideo->bb_width = PROBE_W;
     hVideo->bb_height = PROBE_H;
     if (probe_draw(hVideo, src, dst) != 0) {
@@ -479,7 +485,11 @@ done:
         IDirect3DTexture8_Release(src);
     if (dst != NULL)
         IDirect3DTexture8_Release(dst);
-    hVideo->pic_scale = 0.0f;
+    hVideo->pic_scale = pic_scale;
+    hVideo->pic_x = pic_x;
+    hVideo->pic_y = pic_y;
+    hVideo->bb_width = bb_width;
+    hVideo->bb_height = bb_height;
 }
 
 HVIDEO VIDEO_Open(HVIDEO hVideo, IDirect3DDevice8* dev) {
@@ -493,7 +503,6 @@ HVIDEO VIDEO_Open(HVIDEO hVideo, IDirect3DDevice8* dev) {
     }
     IDirect3DSurface8_GetDesc(bb, &desc);
     IDirect3DSurface8_Release(bb);
-    probe_key_565(hVideo);
     hVideo->bb_width = (int)desc.Width;
     hVideo->bb_height = (int)desc.Height;
     return hVideo;
@@ -785,6 +794,8 @@ void VIDEO_DrawScreenTexture(HVIDEO hVideo, IDirect3DTexture8* tex, const RECT* 
         count = VIDEO_SCREEN_RECTS;
     if (count <= 0)
         return;
+    if (colour_key && !hVideo->key_probed)
+        probe_key_565(hVideo);
     if (colour_key && hVideo->key_565_argb) {
         /* the 565 key expanded as the texel is: 5 and 6 bits to 8 by repeating the top bits */
         DWORD r5 = (key >> 11) & 0x1F, g6 = (key >> 5) & 0x3F, b5 = key & 0x1F;

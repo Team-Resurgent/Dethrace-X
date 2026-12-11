@@ -276,7 +276,13 @@ int Harness_Init(int* argc, char* argv[]) {
     // original physics updates every 40ms, causing noticable camera juddering when cornering at slow speed
     // this setting runs physics every frame, smoothing movement out.
     // disabled by default for now until we are happy it doesn't cause other issues
+#ifdef _XBOX
+    /* on by default on the Xbox: it runs at a steady 60, where 25 physics steps a second are seen as judder
+       (dethrace.ini's PhysicsPerFrame = 0 still turns it off) */
+    harness_game_config.physics_per_frame = 1;
+#else
     harness_game_config.physics_per_frame = 0;
+#endif
     // limit to 60 fps by default
     harness_game_config.fps = 60;
     // do not freeze timer

@@ -53,6 +53,9 @@ typedef struct _VIDEO {
     /* oldest first */
     struct video_deferred* tex_head;
     int tex_pooled;
+
+    /* the colour key of a 565 texture is compared with the texel expanded to ARGB (xemu), not as stored (NV2A) */
+    br_boolean key_565_argb;
 } VIDEO, *HVIDEO;
 
 /*

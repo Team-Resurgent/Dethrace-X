@@ -412,6 +412,76 @@ static int sub_reclaim(HVIDEO hVideo, int all) {
     return n;
 }
 
+/*
+ * One keyed magenta 565 texel drawn on black, read back: 0 if the key took it out. Tries the key as stored first.
+ */
+#define PROBE_W 32 /* a 64 byte pitch */
+#define PROBE_H 4
+
+static br_uint_16 probe_draw(HVIDEO hVideo, IDirect3DTexture8* src, IDirect3DTexture8* dst) {
+    IDirect3DDevice8* dev = hVideo->dev;
+    IDirect3DSurface8 *surf = NULL, *rt = NULL, *z = NULL;
+    D3DLOCKED_RECT lr;
+    RECT r = { 0, 0, 1, 1 };
+    br_uint_16 px;
+
+    IDirect3DTexture8_GetSurfaceLevel(dst, 0, &surf);
+    IDirect3DDevice8_GetRenderTarget(dev, &rt);
+    IDirect3DDevice8_GetDepthStencilSurface(dev, &z);
+    IDirect3DDevice8_SetRenderTarget(dev, surf, NULL);
+    IDirect3DDevice8_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
+    VIDEO_DrawScreenTexture(hVideo, src, &r, 1, BR_TRUE, 0xF81F);
+    IDirect3DDevice8_SetRenderTarget(dev, rt, z);
+    if (surf != NULL)
+        IDirect3DSurface8_Release(surf);
+    if (rt != NULL)
+        IDirect3DSurface8_Release(rt);
+    if (z != NULL)
+        IDirect3DSurface8_Release(z);
+    IDirect3DDevice8_BlockUntilIdle(dev);
+    IDirect3DTexture8_LockRect(dst, 0, &lr, NULL, D3DLOCK_READONLY);
+    px = *(volatile br_uint_16*)lr.pBits;
+    IDirect3DTexture8_UnlockRect(dst, 0);
+    return px;
+}
+
+/*
+ * The NV2A compares a texture's colour key with the texel as stored (0xF81F for magenta in 565); xemu compares it
+ * with the texel expanded to ARGB (0xFFFF00FF), so the 2D overlay's magenta covered the 3D there. Asked once, by
+ * drawing.
+ */
+static void probe_key_565(HVIDEO hVideo) {
+    IDirect3DDevice8* dev = hVideo->dev;
+    IDirect3DTexture8 *src = NULL, *dst = NULL;
+    D3DLOCKED_RECT lr;
+    int i;
+
+    if (FAILED(IDirect3DDevice8_CreateTexture(dev, PROBE_W, PROBE_H, 1, 0, D3DFMT_LIN_R5G6B5, 0, &src))
+        || FAILED(IDirect3DDevice8_CreateTexture(dev, PROBE_W, PROBE_H, 1, 0, D3DFMT_LIN_R5G6B5, 0, &dst))) {
+        goto done;
+    }
+    IDirect3DTexture8_LockRect(src, 0, &lr, NULL, 0);
+    for (i = 0; i < PROBE_W * PROBE_H; i++)
+        ((br_uint_16*)lr.pBits)[i] = 0xF81F;
+    IDirect3DTexture8_UnlockRect(src, 0);
+
+    hVideo->pic_scale = 1.0f;
+    hVideo->bb_width = PROBE_W;
+    hVideo->bb_height = PROBE_H;
+    if (probe_draw(hVideo, src, dst) != 0) {
+        hVideo->key_565_argb = BR_TRUE;
+        if (probe_draw(hVideo, src, dst) != 0)
+            hVideo->key_565_argb = BR_FALSE;
+    }
+    BrLogPrintf("XBOXD3D: 565 colour key compared %s\n", hVideo->key_565_argb ? "as ARGB" : "as stored");
+done:
+    if (src != NULL)
+        IDirect3DTexture8_Release(src);
+    if (dst != NULL)
+        IDirect3DTexture8_Release(dst);
+    hVideo->pic_scale = 0.0f;
+}
+
 HVIDEO VIDEO_Open(HVIDEO hVideo, IDirect3DDevice8* dev) {
     IDirect3DSurface8* bb;
     D3DSURFACE_DESC desc;
@@ -423,6 +493,7 @@ HVIDEO VIDEO_Open(HVIDEO hVideo, IDirect3DDevice8* dev) {
     }
     IDirect3DSurface8_GetDesc(bb, &desc);
     IDirect3DSurface8_Release(bb);
+    probe_key_565(hVideo);
     hVideo->bb_width = (int)desc.Width;
     hVideo->bb_height = (int)desc.Height;
     return hVideo;
@@ -714,6 +785,11 @@ void VIDEO_DrawScreenTexture(HVIDEO hVideo, IDirect3DTexture8* tex, const RECT* 
         count = VIDEO_SCREEN_RECTS;
     if (count <= 0)
         return;
+    if (colour_key && hVideo->key_565_argb) {
+        /* the 565 key expanded as the texel is: 5 and 6 bits to 8 by repeating the top bits */
+        DWORD r5 = (key >> 11) & 0x1F, g6 = (key >> 5) & 0x3F, b5 = key & 0x1F;
+        key = 0xFF000000u | (((r5 << 3) | (r5 >> 2)) << 16) | (((g6 << 2) | (g6 >> 4)) << 8) | ((b5 << 3) | (b5 >> 2));
+    }
     for (n = 0; n < count; n++) {
         const RECT* r = &rects[n];
         screen_vertex* v = &q[n * 4];
